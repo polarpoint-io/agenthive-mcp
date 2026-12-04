@@ -587,10 +587,32 @@ turns a directory of it into the same pending nodes a session's
 agenthive import-docs ./docs
 ```
 
-One node per heading-delimited section (not per file - a 400-line
-runbook becomes one node per procedure, the same unit AgentHive's
-`hub_cutoff`/index-then-fetch retrieval already assumes a node is), each
-tagged `doc-import` and linked back to its source file.
+By default, every heading level becomes its own node, tagged `doc-import`,
+titled with the file path and linked to that path. Headings below H2 lose
+their parents, and the file path matches no node title, so the links do not
+resolve and traversal cannot reach siblings. For a graph that retrieval can
+walk, use the retrieval preset:
+
+```bash
+agenthive import-docs ./docs --preset retrieval
+```
+
+`--preset retrieval` turns on:
+
+- `--split h2`: one node per H2 section, with deeper headings kept in the body.
+- `--title-style doc`: titles begin with the document title.
+- `--strip-markup`: removes `{#anchor}` and `**` from titles and bodies.
+- `--drop-boilerplate`: drops References, Related and Changelog sections.
+- `--doc-nodes`: one hub node per document. Each section links to its hub
+  by exact title. (`--link-docs` is off in the preset; it also links hubs to
+  the documents they reference.)
+- `--whole-doc-under 4000`: short documents become a single node.
+- `--max-section-chars 3000`: re-splits oversized sections.
+- Skips files tagged `template`.
+
+Individual flags override the preset, and `--exclude-tag TAG` (repeatable)
+skips any file whose frontmatter carries that tag. Nothing is written
+without `--apply`.
 
 The path doesn't have to be a local checkout - a git URL works too
 (`https://`, `ssh://`, `git@host:path`, or anything ending `.git`),
@@ -711,6 +733,16 @@ agenthive import-docs . --offset 50 --limit 50 --apply   # the next batch after 
 | `--limit N` | unlimited | Cap how many *new* nodes one run creates - useful on a first pass over a large docs tree, so the queue fills in batches an admin can actually get through. |
 | `--force` | off | Resubmit sections already submitted by an earlier run, reviewed or not. |
 | `--apply` | off (dry run) | Actually write the nodes. Without it, nothing reaches AgentHive. |
+| `--exclude-tag TAG` | (repeatable) | Skip files whose frontmatter `tags:` include this. Works with or without the preset. |
+| `--preset retrieval` | off | Turn on the retrieval-oriented shaping described above. |
+| `--split all\|h2` | `all` | Split at every heading level, or only at H2. |
+| `--title-style path\|doc` | `path` | Title prefix: the file path, or the document title. |
+| `--strip-markup` | off | Remove `{#anchor}` and `**` from titles and bodies. |
+| `--drop-boilerplate` | off | Drop References, Related and Changelog sections. |
+| `--doc-nodes` | off | Add one hub node per document. Each section links to its hub by exact title. |
+| `--link-docs` | off | Also link each document hub to the documents it references, by exact title. Not in the preset. |
+| `--whole-doc-under N` | `0` | Keep documents under N characters as one node. |
+| `--max-section-chars N` | `0` | Re-split sections over N characters. `0` disables. |
 
 ### Running it automatically (CI)
 
