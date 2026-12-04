@@ -216,6 +216,10 @@ class Section:
     body: str
     source: str  # path relative to root, for the node's `links`
     tags: list[str] = field(default_factory=list)  # from the file's own frontmatter
+    # Titles of other nodes this one should be linked to. Empty for the
+    # legacy plan, where cli.py falls back to ``[source]``. See ImportOptions.
+    links: list[str] = field(default_factory=list)
+    kind: str = "section"  # "section" or, with doc_nodes, "doc" (the hub node)
 
 
 def _split_frontmatter(text: str) -> tuple[list[str], str]:
@@ -326,6 +330,7 @@ def sections_for_file(
     root: Path,
     min_chars: int,
     only_tags: list[str] | None = None,
+    exclude_tags: list[str] | None = None,
 ) -> list[Section]:
     """The candidate nodes for one file: one per heading-delimited
     section, dropping anything under ``min_chars`` (a one-line "See
@@ -346,6 +351,8 @@ def sections_for_file(
     file_tags, text = _split_frontmatter(text)
     if only_tags and not (set(file_tags) & set(only_tags)):
         return []
+    if exclude_tags and (set(file_tags) & set(exclude_tags)):
+        return []
     out = []
     for heading, body in split_sections(text, heading_prefix=rel):
         if len(body) < min_chars:
@@ -361,6 +368,9 @@ def plan(
     exclude: list[str] | None = None,
     since: str | None = None,
     only_tags: list[str] | None = None,
+    exclude_tags: list[str] | None = None,
+    options=None,
+    stats=None,
 ) -> list[Section]:
     """Every candidate node this import would create.
 
@@ -370,7 +380,9 @@ def plan(
     ``changed_markdown_files`` for why that is the shape a CI run needs.
     ``only_tags`` additionally drops any file whose own frontmatter
     ``tags:`` don't include at least one of these - see
-    ``sections_for_file``.
+    ``sections_for_file``. ``exclude_tags`` drops files carrying any of
+    these. ``options`` (a ``docshape.ImportOptions``) opts in to retrieval-
+    oriented shaping; ``stats`` (a Counter) collects what each rule dropped.
 
     Pure filesystem (and, with ``since``, git) read - no network call,
     so a caller can show this to a human before anything is written
@@ -380,9 +392,17 @@ def plan(
         files = changed_markdown_files(root, since, exclude=exclude)
     else:
         files = discover_markdown_files(root, exclude=exclude)
+    if options is not None and options.shaping:
+        # Opt-in shaping (docshape.py). Never reached with default options,
+        # so the legacy plan below is untouched.
+        from . import docshape
+        if exclude_tags:
+            options.exclude_tags = sorted({*options.exclude_tags, *exclude_tags})
+        return docshape.shape_plan(files, root_path, min_chars, only_tags, options, stats)
     sections: list[Section] = []
     for file_path in files:
-        sections.extend(sections_for_file(file_path, root_path, min_chars, only_tags=only_tags))
+        sections.extend(sections_for_file(
+            file_path, root_path, min_chars, only_tags=only_tags, exclude_tags=exclude_tags))
     return sections
 
 
