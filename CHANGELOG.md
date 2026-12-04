@@ -1,3 +1,13 @@
+# [1.7.0](https://github.com/polarpoint-io/agenthive-mcp/compare/v1.6.0...v1.7.0) (2026-12-04)
+
+
+### Features
+
+* **import-docs:** add opt-in retrieval-oriented shaping ([a03644f](https://github.com/polarpoint-io/agenthive-mcp/commit/a03644f6b5f1757b1ec3201fba52f2c8b6a571fe))
+* **import-docs:** opt-in retrieval-oriented shaping (doc titles, hub nodes, h2 split) ([37bab9d](https://github.com/polarpoint-io/agenthive-mcp/commit/37bab9d28a8e06943aee402c48b1bb1b0aab9a88))
+* **retrieve:** raise default hub_cutoff from 15 to 50 ([32f3eaa](https://github.com/polarpoint-io/agenthive-mcp/commit/32f3eaada85daa7340b7f20f9c553768fb538d9b))
+* **retrieve:** raise default hub_cutoff from 15 to 50 ([9153309](https://github.com/polarpoint-io/agenthive-mcp/commit/91533096737609fc35b50186f705f4f520b69f34))
+
 # [1.6.0](https://github.com/polarpoint-io/agenthive-mcp/compare/v1.5.0...v1.6.0) (2026-11-19)
 
 
