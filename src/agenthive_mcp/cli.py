@@ -11,7 +11,7 @@ import json
 import os
 import sys
 
-from . import docimport, facts, manifests, toolprune
+from . import docimport, docshape, facts, manifests, toolprune
 from .client import AgentHiveConfigError, AgentHiveError, get_config
 from .client import request as _request
 
@@ -146,6 +146,10 @@ def cmd_import_docs(argv) -> int:
         print("agenthive import-docs PATH [--tag TAG]... [--exclude PATTERN]... "
               "[--only-tag TAG]... [--since REF] [--min-chars N] [--offset N] "
               "[--limit N] [--force] [--apply]\n"
+              "  [--preset retrieval] [--split all|h2] [--title-style path|doc] "
+              "[--strip-markup] [--drop-boilerplate] [--doc-nodes] "
+              "[--whole-doc-under N] [--max-section-chars N] [--link-docs] "
+              "[--exclude-tag TAG]...\n"
               "  PATH: a local directory, or a git URL to clone for this run.\n"
               "  --exclude: skip files whose path matches this glob, e.g. "
               "'docs/blog/*' (repeatable).\n"
@@ -158,7 +162,13 @@ def cmd_import_docs(argv) -> int:
               "  Without --apply: prints the nodes this would create and "
               "writes nothing.\n"
               "  --force: also (re-)submit sections already submitted by "
-              "an earlier run.")
+              "an earlier run.\n"
+              "  Retrieval-oriented shaping (all off by default; see "
+              "docshape.py): --preset retrieval turns on split h2, doc "
+              "titles, markup stripping, boilerplate dropping, one hub node "
+              "per document, whole-document nodes up to 4000 chars, "
+              "re-splitting of sections over 3000 chars, and skips files "
+              "tagged `template`. Individual flags override the preset.")
         return 0
 
     path = argv[0]
@@ -166,6 +176,56 @@ def cmd_import_docs(argv) -> int:
     apply = "--apply" in rest
     force = "--force" in rest
     rest = [a for a in rest if a not in ("--apply", "--force")]
+
+    def _flag(name: str) -> bool:
+        found = name in rest
+        while name in rest:
+            rest.remove(name)
+        return found
+
+    def _value(name: str, cast=str, choices=None):
+        """Pop ``name VALUE``; None when absent."""
+        if name not in rest:
+            return None
+        i = rest.index(name)
+        try:
+            value = cast(rest[i + 1])
+        except (IndexError, ValueError):
+            raise SystemExit(f"{name} needs a valid value") from None
+        if choices and value not in choices:
+            raise SystemExit(f"{name} must be one of: {', '.join(choices)}")
+        del rest[i:i + 2]
+        return value
+
+    preset = _value("--preset", choices=("retrieval",))
+    opts = docshape.ImportOptions.retrieval_preset() if preset else docshape.ImportOptions()
+    split = _value("--split", choices=("all", "h2"))
+    title_style = _value("--title-style", choices=("path", "doc"))
+    whole_doc_under = _value("--whole-doc-under", int)
+    max_section_chars = _value("--max-section-chars", int)
+    if split is not None:
+        opts.split = split
+    if title_style is not None:
+        opts.title_style = title_style
+    if whole_doc_under is not None:
+        opts.whole_doc_under = whole_doc_under
+    if max_section_chars is not None:
+        opts.max_section_chars = max_section_chars
+    opts.strip_markup = _flag("--strip-markup") or opts.strip_markup
+    opts.drop_boilerplate = _flag("--drop-boilerplate") or opts.drop_boilerplate
+    opts.doc_nodes = _flag("--doc-nodes") or opts.doc_nodes
+    opts.link_docs = _flag("--link-docs") or opts.link_docs
+    if min(opts.whole_doc_under, opts.max_section_chars) < 0:
+        raise SystemExit("--whole-doc-under and --max-section-chars must be 0 or more")
+    opts.__post_init__()
+    exclude_tags = list(opts.exclude_tags)
+    while "--exclude-tag" in rest:
+        i = rest.index("--exclude-tag")
+        try:
+            exclude_tags.append(rest[i + 1])
+        except IndexError:
+            raise SystemExit("--exclude-tag needs a value") from None
+        del rest[i:i + 2]
 
     tags = ["doc-import"]
     while "--tag" in rest:
@@ -248,6 +308,7 @@ def cmd_import_docs(argv) -> int:
             sections = docimport.plan(
                 root, min_chars=min_chars, exclude=exclude, since=since,
                 only_tags=only_tags or None,
+                exclude_tags=sorted(set(exclude_tags)) or None, options=opts,
             )
     except RuntimeError as e:
         print(str(e))
@@ -319,7 +380,7 @@ def cmd_import_docs(argv) -> int:
             result = _request(
                 "POST", f"/teams/{team_id}/memory",
                 body={"title": s.title, "body": s.body, "tags": node_tags,
-                      "links": [s.source]},
+                      "links": s.links or [s.source]},
             )
             # AgentHive's own auto-approve/auto-reject rules can resolve
             # a node on the spot - "pending" is the common case, not a
