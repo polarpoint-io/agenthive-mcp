@@ -112,7 +112,7 @@ def _exclude_by_tags(payload: dict, exclude_tags: list[str]) -> dict:
 def retrieve_context(
     anchor: str,
     hops: int = 2,
-    hub_cutoff: int = 15,
+    hub_cutoff: int = 50,
     tags: list[str] | None = None,
     exclude_tags: list[str] | None = None,
 ) -> dict:
@@ -140,7 +140,7 @@ def retrieve_context(
 def retrieve_index(
     anchor: str,
     hops: int = 2,
-    hub_cutoff: int = 15,
+    hub_cutoff: int = 50,
     tags: list[str] | None = None,
     exclude_tags: list[str] | None = None,
 ) -> dict:
