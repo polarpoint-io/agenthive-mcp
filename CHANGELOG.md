@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/polarpoint-io/agenthive-mcp/compare/v1.7.0...v1.8.0) (2026-12-09)
+
+
+### Features
+
+* read harness transcripts, report real usage, and shape imports by default ([bbe32f9](https://github.com/polarpoint-io/agenthive-mcp/commit/bbe32f93dbd8f3ebc0caae93800cb8f6c5c7f6ae))
+
 # [1.7.0](https://github.com/polarpoint-io/agenthive-mcp/compare/v1.6.0...v1.7.0) (2026-12-04)
 
 
