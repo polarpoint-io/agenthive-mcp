@@ -97,6 +97,17 @@ def on_session_end(event: dict) -> str:
         if loaded:
             toolprune.report(loaded, used, event["session_id"])
 
+    # What the session actually cost, read from the harness's own
+    # transcript. This is the only number in the system AgentHive did
+    # not produce about itself, and it is the one that decides whether
+    # any of this was worth running - so it is reported even when
+    # everything else in the plugin is switched off, and wrapped so it
+    # can never be the reason a session ends badly.
+    if _enabled("usage"):
+        from . import usage
+
+        hooks.safely(usage.report)
+
     from . import hooklog
 
     hooks.safely(hooklog.main)

@@ -381,8 +381,10 @@ def plan(
     ``only_tags`` additionally drops any file whose own frontmatter
     ``tags:`` don't include at least one of these - see
     ``sections_for_file``. ``exclude_tags`` drops files carrying any of
-    these. ``options`` (a ``docshape.ImportOptions``) opts in to retrieval-
-    oriented shaping; ``stats`` (a Counter) collects what each rule dropped.
+    these. ``options`` (a ``docshape.ImportOptions``) controls retrieval-oriented
+    shaping and defaults to having it on; pass ``ImportOptions.legacy()``
+    for the pre-1.13 shape. ``stats`` (a Counter) collects what each rule
+    dropped.
 
     Pure filesystem (and, with ``since``, git) read - no network call,
     so a caller can show this to a human before anything is written
@@ -392,10 +394,19 @@ def plan(
         files = changed_markdown_files(root, since, exclude=exclude)
     else:
         files = discover_markdown_files(root, exclude=exclude)
-    if options is not None and options.shaping:
-        # Opt-in shaping (docshape.py). Never reached with default options,
+    # Shaping is the default. `options=None` means "whatever is current",
+    # not "legacy": a caller that passes nothing should get the shape
+    # retrieval can actually find, and one that genuinely wants the old
+    # behaviour asks for it with ImportOptions.legacy().
+    # Imported here, not at module scope: docshape imports this module,
+    # so a top-level import would be a cycle.
+    from . import docshape
+
+    if options is None:
+        options = docshape.ImportOptions()
+    if options.shaping:
+        # Shaping (docshape.py). Not reached with ImportOptions.legacy(),
         # so the legacy plan below is untouched.
-        from . import docshape
         if exclude_tags:
             options.exclude_tags = sorted({*options.exclude_tags, *exclude_tags})
         return docshape.shape_plan(files, root_path, min_chars, only_tags, options, stats)

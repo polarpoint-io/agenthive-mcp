@@ -306,6 +306,34 @@ Team-specific conventions (which tags to use, the team's `AGENTHIVE_TEAM_ID`) be
 Repos without that template yet can use a plain `CLAUDE.md` / `.cursor/rules` line instead - same content, just a different file.
 
 
+## What your sessions really cost
+
+```sh
+agenthive usage --dry-run     # read local transcripts, send nothing
+agenthive usage               # report them to your team's AgentHive
+```
+
+Reads the transcript your harness already writes - read-only - and
+reports token counts **by kind** (fresh input, cache write, cache read,
+output), turns, and which loaded tools were never called. No prompt
+text, no responses, no file paths: counts and identifiers only, and the
+server drops anything else on arrival.
+
+The kind split is the point. A cache read costs about a tenth of fresh
+input and a cache write about a quarter more, so a token total without
+it says nothing about money.
+
+This is the only measurement in AgentHive that does not come from
+AgentHive. Sessions where it was involved and sessions where it was not
+are both real and measured the same way, which is what makes the
+comparison worth anything. The session-end hook reports automatically;
+set `AGENTHIVE_USAGE=off` to stop it.
+
+Claude Code and Codex are read. **Cursor is not**: it keeps sessions in
+a SQLite state database whose schema is undocumented and shifts between
+releases, and a reader that guessed at it would produce confident wrong
+numbers rather than no numbers.
+
 ## The plugin (Claude Code, VS Code, Cursor, Copilot Chat)
 
 The MCP server can only act when the model chooses to call it. Five
@@ -576,6 +604,20 @@ trade is right for them.
 
 
 ## Backfilling memory from existing docs (`import-docs`)
+
+> **Changed in 1.13.** Retrieval-oriented shaping is now the **default**.
+> Imports produce document titles rather than file paths, one hub node
+> per document that its sections link to by exact title, boilerplate
+> dropped, and short documents kept whole.
+>
+> It used to be opt-in, and the result was imports that created a
+> thousand nodes retrieval could not find: titles full of path tokens
+> nobody searches, and links pointing at file paths, which are not
+> titles and so connect nothing. Leaving the fix behind a flag meant it
+> needed somebody who already knew the default was wrong.
+>
+> `--legacy` reproduces the old shape exactly, for reproducing an
+> existing import rather than improving one.
 
 A new team usually already has a pile of markdown lying around -
 runbooks, READMEs, incident postmortems - that `log_session` will never

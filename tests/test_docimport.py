@@ -13,6 +13,7 @@ sys.path.insert(0, SRC)
 from agenthive_mcp import (
     cli,
     docimport,
+    docshape,
 )
 
 TOKEN = "test-token-abc123"
@@ -437,11 +438,25 @@ def test_cli_import_docs_since_works_against_a_remote_url(tmp_path, env):
 # ---- sections_for_file / plan -----------------------------------------
 
 def test_sections_below_min_chars_are_dropped(tmp_path):
+    """min_chars drops thin sections, under either shape.
+
+    Checked both ways on purpose: the rule is about content length and
+    must not quietly depend on how titles happen to be built.
+    """
     write(tmp_path, "notes.md", "## Tiny\nhi\n## Real section\n" + "x" * 50)
-    sections = docimport.plan(str(tmp_path), min_chars=40)
-    assert len(sections) == 1
-    assert sections[0].title == "notes.md — Real section"
-    assert sections[0].source == "notes.md"
+
+    legacy = docimport.plan(str(tmp_path), min_chars=40,
+                            options=docshape.ImportOptions.legacy())
+    assert len(legacy) == 1
+    assert legacy[0].title == "notes.md — Real section"
+    assert legacy[0].source == "notes.md"
+
+    # Current default: the thin section is still gone, and the kept one
+    # no longer carries a filename nobody would search for.
+    (current,) = docimport.plan(str(tmp_path), min_chars=40)
+    assert "Tiny" not in current.body
+    assert "notes.md" not in current.title
+    assert current.source == "notes.md"
 
 
 def test_plan_is_pure_and_touches_no_network(tmp_path):
@@ -478,7 +493,10 @@ def test_apply_logs_each_section_as_a_pending_node(tmp_path, env, capsys):
     write(tmp_path, "runbook.md",
           "## Deploying\n" + "steps go here " * 5 +
           "\n## Rolling back\n" + "rollback steps " * 5)
-    rc = cli.main(["import-docs", str(tmp_path), "--apply"])
+    # --legacy: this test is about apply logging one node per section,
+    # not about what the current default titles look like. Pinning the
+    # shape here would make it fail every time shaping improves.
+    rc = cli.main(["import-docs", str(tmp_path), "--apply", "--legacy"])
     out = capsys.readouterr().out
 
     assert rc == 0
@@ -538,12 +556,13 @@ def test_offset_advances_to_the_next_batch_without_relying_on_local_state(tmp_pa
 
     # First batch, with --force so dedup state plays no part in this -
     # --offset has to do the advancing on its own.
-    cli.main(["import-docs", str(tmp_path), "--limit", "2", "--force", "--apply"])
+    cli.main(["import-docs", str(tmp_path), "--limit", "2", "--force",
+              "--apply", "--legacy"])
     first_batch = {n["title"] for n in env.nodes.values()}
     assert len(first_batch) == 2
 
     cli.main(["import-docs", str(tmp_path), "--offset", "2", "--limit", "2",
-              "--force", "--apply"])
+              "--force", "--apply", "--legacy"])
     all_titles = {n["title"] for n in env.nodes.values()}
     assert all_titles == {"a.md — One", "b.md — Two", "c.md — Three"}
 

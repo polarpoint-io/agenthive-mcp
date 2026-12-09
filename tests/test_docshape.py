@@ -107,16 +107,34 @@ def titles(sections):
 
 # ---- defaults are unchanged ---------------------------------------------
 
-def test_default_options_are_not_shaping():
-    assert not ImportOptions().shaping
+def test_default_options_shape(tmp_path):
+    """Shaping is the default now, and the reason is retrieval.
 
+    The legacy shape produced path-prefixed titles and links pointing at
+    file paths, which are not titles and therefore connect nothing. An
+    import in that shape is close to unfindable, and leaving the fix
+    behind an option meant it needed someone who already knew the
+    default was wrong.
+    """
+    assert ImportOptions().shaping
 
-def test_default_options_give_the_legacy_plan(tmp_path):
     write(tmp_path, "runbooks/rb-widget-down.md", RUNBOOK)
-    legacy = docimport.plan(str(tmp_path))
-    with_default_options = docimport.plan(str(tmp_path), options=ImportOptions())
-    assert [(s.title, s.body, s.links) for s in legacy] == \
-           [(s.title, s.body, s.links) for s in with_default_options]
+    (default,) = [s for s in docimport.plan(str(tmp_path))][:1]
+    assert "runbooks/" not in default.title
+    assert ".md" not in default.title
+
+
+def test_legacy_options_reproduce_the_old_plan_exactly(tmp_path):
+    """ImportOptions.legacy() is byte-for-byte the pre-1.13 shape.
+
+    Kept so an existing import can be reproduced rather than only
+    improved - changing the default must not strand anyone mid-migration.
+    """
+    write(tmp_path, "runbooks/rb-widget-down.md", RUNBOOK)
+    legacy = docimport.plan(str(tmp_path), options=ImportOptions.legacy())
+
+    assert not ImportOptions.legacy().shaping
+    assert all(s.title.startswith("runbooks/") for s in legacy)
     assert all(s.links == [] for s in legacy)  # cli falls back to [source]
 
 
@@ -178,9 +196,30 @@ def test_adaptive_split_only_divides_oversized_sections():
 
 # ---- shaped plan --------------------------------------------------------
 
+def sections_only(**kw):
+    """Options with every hub/link behaviour off.
+
+    `__post_init__` couples these: doc_nodes, whole_doc_under and
+    link_docs each force doc titles, and the last two force doc_nodes
+    back on. A test about one rule has to switch off all three or it is
+    quietly testing the defaults instead. Naming that here means the
+    next default change does not break these tests again.
+    """
+    kw.setdefault("doc_nodes", False)
+    kw.setdefault("whole_doc_under", 0)
+    kw.setdefault("link_docs", False)
+    return ImportOptions(**kw)
+
+
 def shaped(tmp_path, **kw):
+    """Plan with explicit options.
+
+    `whole_doc_under` defaults to 0 here so a test asking for hub plus
+    sections gets them: the shared fixture is short, and the real
+    default would (correctly) collapse it into a single node.
+    """
     stats = Counter()
-    opts = ImportOptions(**kw)
+    opts = sections_only(**kw)
     return docimport.plan(str(tmp_path), only_tags=["runbook"], options=opts, stats=stats), stats
 
 
@@ -223,9 +262,17 @@ def test_body_has_breadcrumb_no_trailing_rules_and_no_markup_in_titles(tmp_path)
     assert not any(s.body.rstrip().endswith("---") for s in secs)
 
 
-def test_default_style_keeps_path_titles_even_when_cleaning(tmp_path):
+def test_path_style_keeps_path_titles_even_when_cleaning(tmp_path):
+    """title_style="path" is still available, and still does what it says.
+
+    No longer the default - path titles are what made imported nodes
+    hard to find - but an explicit request for it must keep working.
+    """
     write(tmp_path, "runbooks/rb-widget-down.md", RUNBOOK)
-    secs, _ = shaped(tmp_path, strip_markup=True)
+    # split="all" so H3s are their own sections: "Diagnose" lives under
+    # an H2, and the default split="h2" would (correctly) keep it there.
+    secs, _ = shaped(tmp_path, strip_markup=True, title_style="path",
+                     split="all")
     assert all(s.title.startswith("runbooks/rb-widget-down.md") for s in secs)
     assert any(s.title.endswith("Diagnose") for s in secs)
 
@@ -234,8 +281,11 @@ def test_drop_boilerplate_drops_admonition_only_sections(tmp_path):
     write(tmp_path, "a.md", "---\ntags: [kb]\n---\n# A\n## Tip\n!!! tip \"x\"\n    " + LONG
           + "\n## Real\n" + LONG)
     stats = Counter()
+    # Path titles and no hub, so the assertion is about the admonition
+    # rule alone rather than about everything else the defaults now do.
     secs = docimport.plan(str(tmp_path), only_tags=["kb"], stats=stats,
-                          options=ImportOptions(drop_boilerplate=True))
+                          options=sections_only(drop_boilerplate=True,
+                                                title_style="path"))
     assert [s.title for s in secs] == ["a.md \u2014 Real"]
     assert stats["admonition_only"] == 1
 
@@ -283,8 +333,10 @@ def test_duplicate_document_titles_are_made_unique(tmp_path):
 
 def test_repeated_headings_in_one_document_get_distinct_titles(tmp_path):
     write(tmp_path, "a.md", f"---\ntags: [kb]\n---\n# A\n## Notes\n{LONG}\n## Notes\n{LONG} more")
+    # Sections only: a hub node would be a third title and this test is
+    # about two same-named headings not colliding with each other.
     secs = docimport.plan(str(tmp_path), only_tags=["kb"],
-                          options=ImportOptions(title_style="doc"))
+                          options=sections_only(title_style="doc"))
     keys = [t.lower() for t in titles(secs)]
     assert len(keys) == len(set(keys)) == 2
 

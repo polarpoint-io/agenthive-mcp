@@ -1,7 +1,17 @@
 """Opt-in shaping for import-docs, aimed at nodes that retrieval can find.
 
-Everything here is off by default: with a default ``ImportOptions`` the
-plan is byte-for-byte what ``docimport.sections_for_file`` always built.
+These options used to default off, so an ordinary import produced the
+legacy shape: path-prefixed titles full of tokens nobody searches, links
+pointing at file paths that are not titles and so connect nothing, and
+every heading its own node. That shape is close to unretrievable, which
+is most of why a freshly imported graph can hold a thousand notes and
+still answer nothing - and nobody turned the options on, because turning
+on an option requires already knowing the default was wrong.
+
+The good shape is now the default. ``ImportOptions.legacy()`` restores
+the old behaviour exactly, for anyone who needs to reproduce an existing
+import rather than improve one.
+
 Each option exists because of how AgentHive's retrieval actually works
 (retrieval.py on the server):
 
@@ -50,31 +60,43 @@ _MD_LINK = re.compile(r"\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
 class ImportOptions:
     #: "all" splits on every heading (legacy). "h2" splits on H1/H2 only, so
     #: H3 and deeper stay inside their parent and keep their context.
-    split: str = "all"
+    split: str = "h2"
     #: Strip ``{#anchor}``, ``**``/``__``/backticks and list numbering from
     #: headings, and thematic breaks (``---``, ``___``) from bodies.
-    strip_markup: bool = False
+    strip_markup: bool = True
     #: Drop boilerplate sections and admonition-only bodies.
-    drop_boilerplate: bool = False
+    drop_boilerplate: bool = True
     #: "path" is the legacy ``<path> — <heading>``. "doc" is
     #: ``<document title> — <heading>``, with a breadcrumb and a ``Source:``
     #: line added to the body (retrieval returns no ``links``, so the body is
     #: the only place an agent can see where a note came from).
-    title_style: str = "path"
+    title_style: str = "doc"
     #: One hub node per document (title = document title, body = summary and
     #: an outline), which every section links to by exact title.
-    doc_nodes: bool = False
+    doc_nodes: bool = True
     #: Documents whose kept text totals at most this many characters become a
     #: single node instead of hub plus sections. 0 disables.
-    whole_doc_under: int = 0
+    whole_doc_under: int = 1200
     #: A section longer than this is split again at its next heading level
     #: (breadcrumb kept), so one H2 holding fifteen H3s does not become a
     #: 14,000 character node. 0 disables. Only applies with ``split="h2"``.
-    max_section_chars: int = 0
+    max_section_chars: int = 6000
     #: Link each hub to the hubs of the other imported documents it links to.
-    link_docs: bool = False
+    link_docs: bool = True
     #: Skip files whose frontmatter tags include any of these.
     exclude_tags: list[str] = field(default_factory=list)
+
+    @classmethod
+    def legacy(cls) -> ImportOptions:
+        """The pre-1.13 shape, exactly.
+
+        Kept so an existing import can be reproduced byte for byte.
+        Not recommended for a new one: it is the shape this module was
+        written to replace.
+        """
+        return cls(split="all", strip_markup=False, drop_boilerplate=False,
+                   title_style="path", doc_nodes=False, whole_doc_under=0,
+                   max_section_chars=0, link_docs=False)
 
     def __post_init__(self) -> None:
         if self.split not in ("all", "h2"):

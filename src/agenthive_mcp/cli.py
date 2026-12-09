@@ -197,8 +197,17 @@ def cmd_import_docs(argv) -> int:
         del rest[i:i + 2]
         return value
 
+    # Shaping is the default now, so --preset retrieval is a no-op kept
+    # for existing scripts. --legacy is the escape hatch: it reproduces
+    # the pre-1.13 shape exactly, for reproducing an existing import
+    # rather than improving one.
     preset = _value("--preset", choices=("retrieval",))
-    opts = docshape.ImportOptions.retrieval_preset() if preset else docshape.ImportOptions()
+    if _flag("--legacy"):
+        opts = docshape.ImportOptions.legacy()
+    elif preset:
+        opts = docshape.ImportOptions.retrieval_preset()
+    else:
+        opts = docshape.ImportOptions()
     split = _value("--split", choices=("all", "h2"))
     title_style = _value("--title-style", choices=("path", "doc"))
     whole_doc_under = _value("--whole-doc-under", int)
@@ -512,6 +521,45 @@ def _read_json(path):
         ) from None
 
 
+def cmd_usage(argv) -> int:
+    """Read local transcripts and report what sessions really cost."""
+    from . import traces, usage
+
+    if "--dry-run" in argv:
+        reports = usage.collect(force="--all" in argv)
+        if not reports:
+            print("nothing new to report")
+            return 0
+        print(f"{len(reports)} session(s) would be reported:\n")
+        for r in reports[:20]:
+            billed = (r["input_tokens"] + r["output_tokens"]
+                      + r["cache_write_tokens"] + r["cache_read_tokens"])
+            print(f"  {r['runtime']:<7} {r['model'][:28]:<28} "
+                  f"{billed:>9,} tokens  {r['turns']:>3} turns  "
+                  f"{r['tools_called']}/{r['tools_loaded']} tools used"
+                  f"{'  [agenthive]' if r['agenthive_used'] else ''}")
+        if len(reports) > 20:
+            print(f"  ... and {len(reports) - 20} more")
+        print("\nNothing was sent. Drop --dry-run to report these.")
+        return 0
+
+    result = usage.report(force="--all" in argv)
+    if result.get("error"):
+        print(f"could not report usage: {result['error']}")
+        return 1
+    print(f"reported {result['sent']} session(s) "
+          f"in {result.get('batches', 0)} batch(es)")
+    if result.get("unpriced"):
+        print(f"  {result['unpriced']} named a model the price catalogue "
+              "does not know - those are missing from cost totals, "
+              "not counted as free")
+    if traces.UNSUPPORTED:
+        print("  not read: " + ", ".join(traces.UNSUPPORTED)
+              + " (session format not pinned down; reporting nothing "
+                "rather than guessing)")
+    return 0
+
+
 COMMANDS = {"status": cmd_status, "facts": cmd_facts,
             "toolprune": cmd_toolprune, "doctor": cmd_doctor,
             "install": cmd_install, "uninstall": cmd_uninstall,
@@ -521,10 +569,14 @@ COMMANDS = {"status": cmd_status, "facts": cmd_facts,
 def main(argv=None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
     if not argv or argv[0] in ("-h", "--help"):
-        print("agenthive <install|uninstall|status|facts|toolprune [apply|restore]|doctor|import-docs>\n"
+        print("agenthive <install|uninstall|status|facts|usage|"
+              "toolprune [apply|restore]|doctor|import-docs>\n"
+              "  usage [--dry-run] [--all]   what sessions really cost, "
+              "read from your harness's own transcripts\n"
               "  install [--harness claude|vscode|cursor|copilot] [--project DIR] [--dry-run] [--print]\n"
               "  import-docs PATH [--tag TAG]... [--exclude PATTERN]... [--only-tag TAG]... "
-              "[--since REF] [--min-chars N] [--offset N] [--limit N] [--force] [--apply]")
+              "[--since REF] [--min-chars N] [--offset N] [--limit N] [--force] [--apply] "
+              "[--legacy]")
         return 0
     cmd = COMMANDS.get(argv[0])
     if not cmd:
