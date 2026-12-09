@@ -277,7 +277,27 @@ Every tool here is a **member**-role AgentHive call - the same tier your persona
 | `fetch_nodes` | Full bodies for specific ids from `retrieve_index` (`ids`). Ids you are not entitled to come back in `missing`, not as an error |
 | `report_gaps` | What this team keeps searching for and never finds (`min_count`). Call at session start next to retrieval: if your work is on the list, your `log_session` closes a standing gap. Entries flagged `awaiting_review` already have an answer stuck in the queue - don't write it twice |
 | `log_session` | Log what happened this session as a memory node (`title`, `body`, `tags`, `links`, `agent_id`, `task_id`) - starts `pending`. Optionally carries the session's `outcome` and turn count, which is what the evidence endpoint measures |
-| `confirm_memory` | Say whether a node you were served was still true in practice (`node_id`, `verdict`). A contradiction is *reported*, never acted on: it blocks promotion and can propose a demotion for a human to approve, but nothing is removed by a vote |
+| `confirm_memory` | Say whether a node you were served was still true in practice (`node_id`, `verdict`). A contradiction is *reported*, never acted on: it blocks promotion and can propose a demotion for a human to approve, but nothing is removed by a vote. It is also the only thing that can carry a note to grade A - see below |
+
+### What makes a logged note worth logging
+
+AgentHive grades every note A-E on how much use it would be to an agent
+served it alone, months later, with the conversation gone, and the
+grade decides where it lands in the review queue - or, if the team has
+a grade rule, whether it skips the queue at all.
+
+Four of the five signals are things `log_session` controls:
+
+| | |
+|---|---|
+| **The title** | Retrieval matches titles and nothing else. A title with nothing searchable in it is **refused outright**, with a reason and a suggestion. Name the subject, not the event: "Postgres connection pooling", not "Fixed the pooling bug" |
+| **Something to act on** | A command, a path, a setting, an error string, a number. A note describing a feeling about the system costs tokens and changes nothing |
+| **No dangling references** | "As discussed above", "see the ticket", "this PR" point at nothing once the conversation is gone - and the note is always served without it |
+| **A fact, not a moment** | "Currently investigating" will be quietly wrong later, and a wrong note is worse than a missing one |
+
+The fifth is `confirm_memory` from a later session, which is the only
+route to grade A. Nothing is proven until it worked for somebody other
+than its author.
 
 ### Tool definitions cost tokens too
 
