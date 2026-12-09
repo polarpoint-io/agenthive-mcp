@@ -1,4 +1,10 @@
+<img src="docs/icon.svg" alt="" width="72" align="left" hspace="12">
+
 # agenthive-mcp
+
+**AgentHive's team memory as native tools, plus the cross-harness plugin.**
+
+<br clear="left">
 
 ![agenthive-mcp hero](docs/hero.svg)
 
